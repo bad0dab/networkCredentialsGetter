@@ -1,67 +1,134 @@
 import subprocess
 import sys
+import ctypes
+import os
 
-TARGET_SSID = "bado-underground"
+def is_admin():
+    """Checks if the script is running with admin privileges."""
+    try:
+        return ctypes.windll.shell32.IsUserAnAdmin()
+    except Exception:
+        return False
+
+def request_admin_privileges():
+    """Relaunches the script with admin privileges."""
+    try:
+        script_path = os.path.abspath(sys.argv[0])
+        
+
+        params = f'"{script_path}"'
+        if len(sys.argv) > 1:
+            params += " " + " ".join([f'"{arg}"' for arg in sys.argv[1:]])
+        
+    
+        result = ctypes.windll.shell32.ShellExecuteW(
+            None, 
+            "runas", 
+            sys.executable, 
+            params, 
+            None, 
+            1  # SW_SHOWNORMAL
+        )
+        
+        if result <= 32:
+            print(f"Error: ShellExecuteW failed with code {result}")
+            return False
+            
+        return True
+    except Exception as e:
+        print(f"Error requesting admin privileges: {e}")
+        return False
+
+def get_current_ssid():
+    """Extract the SSID of the currently connected Wi-Fi network."""
+    try:
+        result = subprocess.run(
+            ["netsh", "wlan", "show", "interfaces"],
+            capture_output=True,
+            text=True,
+            check=False,
+            encoding='utf-8',
+            errors='backslashreplace'
+        )
+        
+        if result.returncode != 0:
+            return None
+
+        for line in result.stdout.splitlines():
+            #ensure we match SSID but not BSSID
+            if line.strip().startswith("SSID"):
+                parts = line.split(":", 1)
+                if len(parts) > 1:
+                    return parts[1].strip()
+        return None
+    except Exception:
+        return None
+
+def get_wifi_password(ssid):
+    """Retrieve the password for a specific Wi-Fi profile."""
+    try:
+        cmd = ["netsh", "wlan", "show", "profile", f"name={ssid}", "key=clear"]
+        result = subprocess.run(
+            cmd,
+            capture_output=True,
+            text=True,
+            check=False,
+            encoding='utf-8',
+            errors='backslashreplace'
+        )
+        if result.returncode != 0:
+            return None
+
+        for line in result.stdout.splitlines():
+            if "Contenuto chiave" in line: #since my pc is in italian i am using the italian words given by the netsh cmd
+                parts = line.split(":", 1) #must work on some other way to retrieve the password ONLY
+                if len(parts) > 1:
+                    return parts[1].strip()
+        return None
+    except Exception as e:
+        print(f"Error retrieving password: {e}")
+        return None
 
 
-def get_saved_profiles():
-    """Return a list of saved Wi-Fi profile names on Windows."""
-    result = subprocess.run(
-        ["netsh", "wlan", "show", "profiles"],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
 
-    profiles = []
-    for line in result.stdout.splitlines():
-        if "All User Profile" in line:
-            _, profile_name = line.split(":", 1)
-            profiles.append(profile_name.strip())
-    return profiles
+def main():
+    if sys.platform != "win32":
+        print("This script is intended for Windows systems only.")
+        return 1
 
+    #check for admin rights
+    if not is_admin():
+        print("Requesting administrator privileges...")
+        success = request_admin_privileges()
+        if success:
+            print("Admin request sent. The new window will handle the task.")
+        else:
+            print("Failed to request admin privileges. Please run this script as Administrator manually.")
+        sys.exit(0 if success else 1)
 
-def is_connected_to(ssid):
-    """Check whether the current Wi-Fi interface is connected to the given SSID."""
-    result = subprocess.run(
-        ["netsh", "wlan", "show", "interfaces"],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    return ssid in result.stdout
+    print("Running with Administrator privileges.")
+    
+    current_ssid = get_current_ssid()
 
+    if not current_ssid:
+        print("Error: Not currently connected to any Wi-Fi network.")
+        input("Press Enter to exit...") #pause on error
+        return 1
 
-def connect_to_profile(ssid):
-    """Connect to a saved Wi-Fi profile by SSID."""
-    print(f"Trying to connect to: {ssid}")
-    result = subprocess.run(
-        ["netsh", "wlan", "connect", f"name={ssid}"],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
+    print(f"Connected Network: {current_ssid}")
 
-    if result.returncode == 0:
-        print(f"Connected to {ssid} successfully.")
+    password = get_wifi_password(current_ssid)
+
+    if password:
+        print("-" * 30)
+        print(f"Network : {current_ssid}")
+        print(f"Password: {password}")
+        print("-" * 30)
     else:
-        print("Connection failed.")
-        print(result.stderr.strip() or result.stdout.strip())
+        print("Could not retrieve password.")
 
+    input("\nPress Enter to exit...")
+    return 0
 
 if __name__ == "__main__":
-    if sys.platform != "win32":
-        print("This script is intended for Windows systems using netsh.")
-        sys.exit(1)
-
-    saved_profiles = get_saved_profiles()
-
-    if TARGET_SSID not in saved_profiles:
-        print(f"Wi-Fi profile '{TARGET_SSID}' was not found.")
-        print("Please update TARGET_SSID with a saved network name or create the profile first.")
-        sys.exit(1)
-
-    if is_connected_to(TARGET_SSID):
-        print(f"Already connected to {TARGET_SSID}.")
-    else:
-        connect_to_profile(TARGET_SSID)
+    sys.exit(main())   
