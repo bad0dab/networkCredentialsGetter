@@ -11,30 +11,30 @@ def is_admin():
         return False
 
 def request_admin_privileges():
-    """Relaunches the script with admin privileges."""
+    """Relaunches the script inside an elevated Command Prompt."""
     try:
         script_path = os.path.abspath(sys.argv[0])
-        
 
-        params = f'"{script_path}"'
+        #build the command that cmd.exe will execute
+        command = f'python "{script_path}"'
         if len(sys.argv) > 1:
-            params += " " + " ".join([f'"{arg}"' for arg in sys.argv[1:]])
-        
-    
+            command += " " + " ".join(f'"{arg}"' for arg in sys.argv[1:])
+
         result = ctypes.windll.shell32.ShellExecuteW(
-            None, 
-            "runas", 
-            sys.executable, 
-            params, 
-            None, 
-            1  # SW_SHOWNORMAL
+            None,
+            "runas",
+            "cmd.exe",
+            f'/k {command}',
+            None,
+            1
         )
-        
+
         if result <= 32:
             print(f"Error: ShellExecuteW failed with code {result}")
             return False
-            
+
         return True
+
     except Exception as e:
         print(f"Error requesting admin privileges: {e}")
         return False
@@ -51,8 +51,6 @@ def get_current_ssid():
             errors='backslashreplace'
         )
         
-        if result.returncode != 0:
-            return None
 
         for line in result.stdout.splitlines():
             #ensure we match SSID but not BSSID
@@ -111,14 +109,13 @@ def main():
     current_ssid = get_current_ssid()
 
     if not current_ssid:
-        print("Error: Not currently connected to any Wi-Fi network.")
-        input("Press Enter to exit...") #pause on error
+        print("SSID could not be retrieved")
         return 1
 
-    print(f"Connected Network: {current_ssid}")
+    print(f"Successfully connected to Wi-Fi network: {current_ssid}")
 
     password = get_wifi_password(current_ssid)
-
+    
     if password:
         print("-" * 30)
         print(f"Network : {current_ssid}")
@@ -132,3 +129,10 @@ def main():
 
 if __name__ == "__main__":
     sys.exit(main())   
+
+
+    #location services must be enabled for this to work
+    #start ms-settings:privacy-location
+    #finding a way to bypass this requirement
+    #maybe by avoiding it by just using "netsh wlan show profiles"
+    #or by using alternative APIs (such as the Native WLAN API via ctypes or pywin32)
