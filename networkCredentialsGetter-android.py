@@ -52,3 +52,7 @@ if __name__ == "__main__":
         print("-" * 30)
     else:
         print("Could not retrieve credentials. Ensure Root is granted.")   
+
+
+#give root perm android: pkg install proot proot-distro tsu fakeroot parted
+#proot -0 login
