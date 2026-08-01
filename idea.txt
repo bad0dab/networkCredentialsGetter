@@ -1,6 +1,0 @@
-wifi_tool/
-│
-├── main.py          → decides which OS to use
-├── windows.py       → Windows logic
-├── linux.py         → Linux logic
-└── core.py          → shared helpers (optional)
